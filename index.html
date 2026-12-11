@@ -10,6 +10,23 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+      <div class="auth-screen" id="authScreen">
+        <div class="auth-card">
+          <button class="brand auth-brand" type="button"><span class="brand-mark">A</span><span>ARTI</span></button>
+          <div class="auth-tabs">
+            <button class="active" data-auth-tab="login">Вход</button>
+            <button data-auth-tab="register">Регистрация</button>
+          </div>
+          <form id="authForm">
+            <label>Имя<input id="authName" maxlength="30" autocomplete="username" required /></label>
+            <label id="pinLabel">PIN-код<input id="authPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required /></label>
+            <p class="auth-error" id="authError"></p>
+            <button class="primary-button wide" type="submit" id="authSubmit">Войти</button>
+          </form>
+          <button class="admin-link" id="adminLogin">Вход администратора</button>
+        </div>
+      </div>
+
     <aside class="sidebar">
       <button class="brand" data-page="today" aria-label="Arti">
         <span class="brand-mark">A</span>
@@ -19,6 +36,7 @@
       <nav class="nav" aria-label="Навигация">
         <button class="nav-item active" data-page="today"><span>◉</span><b>Сегодня</b></button>
         <button class="nav-item" data-page="habits"><span>✓</span><b>Привычки</b></button>
+        <button class="nav-item" data-page="calendar"><span>▦</span><b>Календарь</b></button>
         <button class="nav-item" data-page="achievements"><span>♢</span><b>Достижения</b></button>
       </nav>
 
@@ -37,6 +55,7 @@
             <h1 id="greeting">Добрый день</h1>
           </div>
           <div class="topbar-actions">
+            <button class="theme-button" id="themeToggle" aria-label="Сменить тему">◐</button>
             <div class="streak"><span>↗</span><b id="streakCount">0</b><small>серия</small></div>
             <button class="round-button" id="quickAdd" aria-label="Добавить привычку">+</button>
           </div>
@@ -80,6 +99,34 @@
         <div class="habit-list large" id="allHabitList"></div>
       </section>
 
+      <section class="page" id="calendarPage">
+        <header class="page-header">
+          <div><p class="eyebrow">ИСТОРИЯ И АНАЛИТИКА</p><h1>Календарь и итоги</h1></div>
+          <button class="secondary-button" id="calendarExport">Экспорт данных</button>
+        </header>
+
+        <div class="calendar-summary">
+          <article><span>Выполнено</span><strong id="monthPercent">0%</strong></article>
+          <article><span>Заданий</span><strong id="monthTasks">0</strong></article>
+          <article><span>Серия молний</span><strong id="monthStreak">0</strong></article>
+        </div>
+
+        <article class="calendar-card">
+          <div class="calendar-head">
+            <button class="calendar-arrow" id="calendarPrev" aria-label="Предыдущий месяц">‹</button>
+            <h2 id="calendarTitle"></h2>
+            <button class="calendar-arrow" id="calendarNext" aria-label="Следующий месяц">›</button>
+          </div>
+          <div class="calendar-weekdays"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+          <div class="calendar-grid" id="calendarGrid"></div>
+        </article>
+
+        <article class="analytics-card">
+          <div class="section-head"><div><p class="eyebrow">XP ПО ДНЯМ</p><h2 id="chartTitle">Активность месяца</h2></div></div>
+          <div class="bar-chart" id="barChart"></div>
+        </article>
+      </section>
+
       <section class="page" id="achievementsPage">
         <header class="page-header">
           <div><p class="eyebrow">ВАШ ПУТЬ</p><h1>Достижения</h1></div>
@@ -115,6 +162,15 @@
               <button class="danger-button" id="resetData">Сбросить всё</button>
             </div>
             <input type="file" id="importFile" accept="application/json" hidden />
+          </article>
+          <article class="admin-card">
+            <h2>Безопасность</h2>
+            <label>Новый пароль администратора<input id="adminPasswordInput" type="password" maxlength="30" /></label>
+            <button class="secondary-button" id="saveAdminPassword">Сменить пароль</button>
+          </article>
+          <article class="admin-card admin-users-card">
+            <h2>Пользователи</h2>
+            <div id="adminUsers"></div>
           </article>
         </div>
       </section>
@@ -156,6 +212,15 @@
         <label>Дата<input id="achievementDate" type="date" required /></label>
         <input type="hidden" id="achievementId" />
         <button class="primary-button wide" type="submit">Сохранить достижение</button>
+      </form>
+    </dialog>
+
+    <dialog id="adminDialog">
+      <form id="adminForm">
+        <div class="dialog-head"><div><p class="eyebrow">ЗАЩИЩЁННАЯ ЗОНА</p><h2>Вход администратора</h2></div><button type="button" class="close-button" data-close>×</button></div>
+        <label>Пароль администратора<input id="adminPassword" type="password" maxlength="30" autocomplete="current-password" required /></label>
+        <p class="muted" id="adminHelp">Пароль по умолчанию: 1234</p>
+        <button class="primary-button wide" type="submit">Войти</button>
       </form>
     </dialog>
 
