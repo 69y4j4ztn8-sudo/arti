@@ -11,6 +11,11 @@ let authMode = "login";
 let selectedKey = todayKey();
 let adminAuthorized = false;
 
+const ADMIN_PASSWORD = "Xenzak_Arti11";
+if (!localStorage.getItem(ADMIN_KEY) || localStorage.getItem(ADMIN_KEY) === "1234") {
+  localStorage.setItem(ADMIN_KEY, ADMIN_PASSWORD);
+}
+
 function todayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -556,7 +561,7 @@ document.querySelector("#adminLogin").addEventListener("click", () => document.q
 document.querySelector("#adminForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const password = document.querySelector("#adminPassword").value;
-  const saved = localStorage.getItem(ADMIN_KEY) || "1234";
+  const saved = localStorage.getItem(ADMIN_KEY) || ADMIN_PASSWORD;
   if (pinHash(password) !== pinHash(saved)) {
     document.querySelector("#adminHelp").textContent = "Неверный пароль.";
     return;
