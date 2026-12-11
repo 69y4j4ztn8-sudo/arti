@@ -3,16 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f3f5ef" />
+    <meta name="theme-color" content="#090b0d" />
     <title>Arti — твой рост каждый день</title>
     <meta name="description" content="Трекер привычек, дисциплины и достижений." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%232f6b50%22/><path d=%22M18 42V22h7l7 12 7-12h7v20h-7V32l-7 11-7-11v11z%22 fill=%22white%22/></svg>" />
+    <link rel="icon" href="./app-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./app-icon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
       <div class="auth-screen" id="authScreen">
         <div class="auth-card">
-          <button class="brand auth-brand" type="button"><span class="brand-mark">A</span><span>ARTI</span></button>
+          <button class="brand auth-brand" type="button"><span class="brand-mark"><img src="./app-icon.svg" alt="" /></span><span>ARTI</span></button>
           <div class="auth-tabs">
             <button class="active" data-auth-tab="login">Вход</button>
             <button data-auth-tab="register">Регистрация</button>
@@ -29,18 +31,20 @@
 
     <aside class="sidebar">
       <button class="brand" data-page="today" aria-label="Arti">
-        <span class="brand-mark">A</span>
+        <span class="brand-mark"><img src="./app-icon.svg" alt="" /></span>
         <span>ARTI</span>
       </button>
 
       <nav class="nav" aria-label="Навигация">
         <button class="nav-item active" data-page="today"><span>◉</span><b>Сегодня</b></button>
-        <button class="nav-item" data-page="habits"><span>✓</span><b>Привычки</b></button>
+        <button class="nav-item" data-page="habits"><span>✓</span><b>Задания</b></button>
         <button class="nav-item" data-page="calendar"><span>▦</span><b>Календарь</b></button>
         <button class="nav-item" data-page="achievements"><span>♢</span><b>Достижения</b></button>
+        <button class="nav-item mobile-profile-link" data-page="profile"><span>◯</span><b>Профиль</b></button>
       </nav>
+      <button class="theme-button sidebar-theme" id="themeToggleSidebar" aria-label="Сменить тему">☀</button>
 
-      <button class="profile" data-page="admin">
+      <button class="profile" data-page="profile">
         <span class="avatar" id="avatarInitial">Я</span>
         <span class="profile-copy"><b id="profileName">Мой профиль</b><small id="sidebarLevel">Уровень 1</small></span>
         <span class="profile-arrow">›</span>
@@ -55,9 +59,11 @@
             <h1 id="greeting">Добрый день</h1>
           </div>
           <div class="topbar-actions">
-            <button class="theme-button" id="themeToggle" aria-label="Сменить тему">◐</button>
-            <div class="streak"><span>↗</span><b id="streakCount">0</b><small>серия</small></div>
-            <button class="round-button" id="quickAdd" aria-label="Добавить привычку">+</button>
+            <div class="streak-card" id="streakCard">
+              <span class="lightning" id="lightningIcon" aria-hidden="true">ϟ</span>
+              <span class="streak-values"><b id="streakCount">0</b><small>серия · рекорд <span id="streakRecord">0</span></small></span>
+            </div>
+            <button class="round-button" id="quickAdd" aria-label="Добавить задание">+</button>
           </div>
         </header>
 
@@ -84,7 +90,7 @@
 
         <section class="section">
           <div class="section-head">
-            <div><p class="eyebrow">ТРЕКЕР</p><h2>На сегодня</h2></div>
+            <div><p class="eyebrow">ТРЕКЕР ЗАДАНИЙ</p><h2>На сегодня</h2></div>
             <span class="count" id="todayCount">0 / 0 выполнено</span>
           </div>
           <div class="habit-list" id="todayHabitList"></div>
@@ -93,10 +99,30 @@
 
       <section class="page" id="habitsPage">
         <header class="page-header">
-          <div><p class="eyebrow">ВАШИ ПРИВЫЧКИ</p><h1>Система роста</h1></div>
-          <button class="primary-button" id="addHabitPage">+ Новая привычка</button>
+          <div><p class="eyebrow">ВАШИ ЦЕЛИ</p><h1>Задания</h1></div>
+          <button class="primary-button" id="addHabitPage">+ Новое задание</button>
         </header>
         <div class="habit-list large" id="allHabitList"></div>
+      </section>
+
+      <section class="page" id="profilePage">
+        <header class="page-header"><div><p class="eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</p><h1>Профиль</h1></div></header>
+        <div class="profile-dashboard">
+          <article class="profile-hero">
+            <span class="avatar profile-large-avatar" id="profileLargeAvatar">Я</span>
+            <div><h2 id="profileDisplayName">Мой профиль</h2><p id="profileSummary">Уровень 1 · серия 0 дней</p></div>
+            <button class="secondary-button" id="logoutButton">Выйти из аккаунта</button>
+          </article>
+          <div class="calendar-summary profile-stats">
+            <article><span>Уровень</span><strong id="profileLevel">1</strong></article>
+            <article><span>Всего XP</span><strong id="profileTotalXp">0</strong></article>
+            <article><span>Достижения</span><strong id="profileAchievementCount">0</strong></article>
+          </div>
+          <article class="admin-card profile-admin">
+            <div><h2>Администрирование</h2><p class="muted">Только владелец пароля администратора может открыть управление профилями.</p></div>
+            <button class="secondary-button" id="profileAdmin">Вход администратора</button>
+          </article>
+        </div>
       </section>
 
       <section class="page" id="calendarPage">
@@ -141,14 +167,14 @@
         </header>
         <div class="admin-grid">
           <article class="admin-card">
-            <h2>Профиль</h2>
+            <h2>Профиль пользователя</h2>
             <label>Имя пользователя<input id="nameInput" maxlength="30" /></label>
             <button class="secondary-button" id="saveProfile">Сохранить профиль</button>
           </article>
           <article class="admin-card">
-            <h2>Статистика</h2>
+            <h2>Статистика аккаунта</h2>
             <div class="stats-grid">
-              <div><strong id="adminHabits">0</strong><span>привычек</span></div>
+              <div><strong id="adminHabits">0</strong><span>заданий</span></div>
               <div><strong id="adminXp">0</strong><span>общий XP</span></div>
               <div><strong id="adminAchievements">0</strong><span>достижений</span></div>
             </div>
@@ -169,7 +195,8 @@
             <button class="secondary-button" id="saveAdminPassword">Сменить пароль</button>
           </article>
           <article class="admin-card admin-users-card">
-            <h2>Пользователи</h2>
+            <h2>Профили на этом устройстве</h2>
+            <p class="muted">На GitHub Pages профили хранятся локально в браузере и не синхронизируются между устройствами.</p>
             <div id="adminUsers"></div>
           </article>
         </div>
@@ -178,8 +205,16 @@
 
     <dialog id="habitDialog">
       <form id="habitForm">
-        <div class="dialog-head"><div><p class="eyebrow">ПРИВЫЧКА</p><h2 id="habitDialogTitle">Новая привычка</h2></div><button type="button" class="close-button" data-close>×</button></div>
-        <label>Название<input id="habitName" maxlength="50" placeholder="Например: читать 20 минут" required /></label>
+        <div class="dialog-head"><div><p class="eyebrow">ЗАДАНИЕ</p><h2 id="habitDialogTitle">Новое задание</h2></div><button type="button" class="close-button" data-close>×</button></div>
+        <label>Название задания<input id="habitName" maxlength="50" placeholder="Например: прочитать 10 страниц" required /></label>
+        <label>Категория
+          <select id="habitCategory">
+            <option value="Учёба">Учёба</option>
+            <option value="Привычки">Привычки</option>
+            <option value="Спорт">Спорт</option>
+            <option value="Для себя">Для себя</option>
+          </select>
+        </label>
         <div class="form-row">
           <label>Тип
             <select id="habitType"><option value="check">Галочка</option><option value="count">Счёт повторений</option></select>
@@ -222,6 +257,13 @@
         <p class="muted" id="adminHelp">Используйте пароль администратора.</p>
         <button class="primary-button wide" type="submit">Войти</button>
       </form>
+    </dialog>
+
+    <dialog id="adminUserDialog">
+      <div class="user-detail-dialog">
+        <div class="dialog-head"><div><p class="eyebrow">ПРОФИЛЬ</p><h2 id="adminUserTitle">Пользователь</h2></div><button type="button" class="close-button" data-close>×</button></div>
+        <div id="adminUserDetails"></div>
+      </div>
     </dialog>
 
     <div class="toast" id="toast" role="status"></div>

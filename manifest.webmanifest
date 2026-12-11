@@ -1,0 +1,18 @@
+{
+  "name": "Arti — личный трекер роста",
+  "short_name": "Arti",
+  "description": "Задания, серия молний и достижения.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090b0d",
+  "theme_color": "#090b0d",
+  "icons": [
+    {
+      "src": "./app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

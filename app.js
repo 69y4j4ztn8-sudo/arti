@@ -61,11 +61,15 @@ function defaultUser(name, pin) {
     xp: 0,
     level: 1,
     streak: 0,
+    maxStreak: 0,
     xpHistory: {},
     achievements: [{ id: "start", title: "Первая цель", description: "Начало нового пути.", date: todayKey(), automatic: false }],
     habits: [
-      { id: 1, name: "Утренняя зарядка", type: "check", goal: 1, xp: 20, days: [1,2,3,4,5,6,0], progress: {} },
-      { id: 2, name: "Прочитать книгу", type: "count", goal: 10, xp: 25, days: [1,2,3,4,5], progress: {} },
+      { id: 1, name: "Прочитать 10 страниц книги по саморазвитию", category: "Учёба", type: "count", goal: 10, xp: 25, days: [1,2,3,4,5,6,0], progress: {} },
+      { id: 2, name: "Медитация 10 минут", category: "Для себя", type: "check", goal: 1, xp: 20, days: [1,2,3,4,5,6,0], progress: {} },
+      { id: 3, name: "Составить план на день", category: "Привычки", type: "check", goal: 1, xp: 15, days: [1,2,3,4,5,6,0], progress: {} },
+      { id: 4, name: "Тренировка или прогулка", category: "Спорт", type: "check", goal: 1, xp: 25, days: [1,2,3,4,5,6,0], progress: {} },
+      { id: 5, name: "Записать одну мысль дня", category: "Для себя", type: "check", goal: 1, xp: 10, days: [1,2,3,4,5,6,0], progress: {} },
     ],
   };
 }
@@ -73,12 +77,13 @@ function defaultUser(name, pin) {
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
-  document.querySelector("#themeToggle").textContent = theme === "dark" ? "☀" : "◐";
+  document.querySelector("#themeToggleSidebar").textContent = theme === "dark" ? "☀" : "◐";
+  document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#090b0d" : "#fffafa";
 }
 
 setTheme(localStorage.getItem(THEME_KEY) || "dark");
 
-document.querySelector("#themeToggle").addEventListener("click", () => {
+document.querySelector("#themeToggleSidebar").addEventListener("click", () => {
   setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 });
 
@@ -165,12 +170,22 @@ function calculateStreak(user) {
     cursor.setDate(cursor.getDate() - 1);
   }
   user.streak = streak;
+  user.maxStreak = Math.max(user.maxStreak || 0, streak);
   unlockAchievements(user);
   return streak;
 }
 
 function unlockAchievements(user) {
-  const milestones = [10, 25, 50, 100, 365];
+  const milestones = [3, 7, 10, 25, 50, 100, 365];
+  if ((user.totalXp || 0) > 0 && !user.achievements.some((item) => item.id === "first-task")) {
+    user.achievements.push({
+      id: "first-task",
+      title: "Первое задание",
+      description: "Выполнено первое задание — начало положено.",
+      date: todayKey(),
+      automatic: true,
+    });
+  }
   milestones.forEach((days) => {
     if (user.streak >= days && !user.achievements.some((item) => item.id === `streak-${days}`)) {
       user.achievements.push({
@@ -186,6 +201,7 @@ function unlockAchievements(user) {
 
 function addXp(user, amount, key = todayKey()) {
   user.xp += amount;
+  user.totalXp = (user.totalXp || 0) + amount;
   user.xpHistory[key] = (user.xpHistory[key] || 0) + amount;
   while (user.xp >= user.level * 100) {
     user.xp -= user.level * 100;
@@ -196,6 +212,33 @@ function addXp(user, amount, key = todayKey()) {
 function removeXpForUndo(user, amount, key) {
   user.xp = Math.max(0, user.xp - amount);
   user.xpHistory[key] = Math.max(0, (user.xpHistory[key] || 0) - amount);
+  user.totalXp = Math.max(0, (user.totalXp || 0) - amount);
+}
+
+function migrateUser(user) {
+  user.maxStreak = user.maxStreak || 0;
+  user.totalXp = user.totalXp ?? Object.values(user.xpHistory || {}).reduce((sum, xp) => sum + xp, 0) + user.xp;
+  user.achievements ||= [];
+  user.habits ||= [];
+  user.habits.forEach((task) => {
+    task.category ||= /книг|читать|учеб|обуч|язык/i.test(task.name) ? "Учёба"
+      : /спорт|бег|трен|заряд/i.test(task.name) ? "Спорт"
+        : /медитац|отдых|мысл|себя/i.test(task.name) ? "Для себя" : "Привычки";
+    task.progress ||= {};
+    task.days ||= [0, 1, 2, 3, 4, 5, 6];
+  });
+  const starterTasks = [
+    { id: "starter-read", name: "Прочитать 10 страниц книги по саморазвитию", category: "Учёба", type: "count", goal: 10, xp: 25 },
+    { id: "starter-meditate", name: "Медитация 10 минут", category: "Для себя", type: "check", goal: 1, xp: 20 },
+    { id: "starter-plan", name: "Составить план на день", category: "Привычки", type: "check", goal: 1, xp: 15 },
+    { id: "starter-sport", name: "Тренировка или прогулка", category: "Спорт", type: "check", goal: 1, xp: 25 },
+    { id: "starter-reflect", name: "Записать одну мысль дня", category: "Для себя", type: "check", goal: 1, xp: 10 },
+  ];
+  starterTasks.forEach((task) => {
+    if (!user.habits.some((item) => item.id === task.id || item.name === task.name)) {
+      user.habits.push({ ...task, days: [0, 1, 2, 3, 4, 5, 6], progress: {} });
+    }
+  });
 }
 
 function renderAll() {
@@ -204,6 +247,7 @@ function renderAll() {
     document.querySelector("#authScreen").classList.remove("hidden");
     return;
   }
+  migrateUser(user);
   calculateStreak(user);
   renderProfile(user);
   renderHabits(user);
@@ -221,9 +265,20 @@ function saveOnlyUsers() {
 function renderProfile(user) {
   document.querySelector("#profileName").textContent = user.name;
   document.querySelector("#avatarInitial").textContent = user.name.charAt(0).toUpperCase();
+  document.querySelector("#profileLargeAvatar").textContent = user.name.charAt(0).toUpperCase();
+  document.querySelector("#profileDisplayName").textContent = user.name;
   document.querySelector("#sidebarLevel").textContent = `Уровень ${user.level}`;
   document.querySelector("#levelNumber").textContent = user.level;
   document.querySelector("#streakCount").textContent = user.streak;
+  document.querySelector("#streakRecord").textContent = user.maxStreak || 0;
+  document.querySelector("#profileSummary").textContent = `Уровень ${user.level} · серия ${user.streak} ${pluralDays(user.streak)}`;
+  document.querySelector("#profileLevel").textContent = user.level;
+  document.querySelector("#profileTotalXp").textContent = user.totalXp || 0;
+  document.querySelector("#profileAchievementCount").textContent = user.achievements.length;
+  const todaysTasks = habitsForDate(user, todayKey());
+  const isLightningLit = todaysTasks.length > 0 && todaysTasks.every((task) => isDone(task, todayKey()));
+  document.querySelector("#streakCard").classList.toggle("active", isLightningLit);
+  document.querySelector("#streakCard").setAttribute("aria-label", isLightningLit ? "Серия молний горит" : "Серия молний пока не горит");
   const needed = user.level * 100;
   const percent = Math.min(100, Math.round((user.xp / needed) * 100));
   document.querySelector("#xpText").textContent = `${user.xp} / ${needed} XP`;
@@ -232,13 +287,19 @@ function renderProfile(user) {
   document.querySelector("#levelMedal").textContent = ["I","II","III","IV","V"][Math.min(user.level - 1, 4)] || "★";
   document.querySelector("#nameInput").value = user.name;
   document.querySelector("#adminHabits").textContent = user.habits.length;
-  document.querySelector("#adminXp").textContent = user.xp;
+  document.querySelector("#adminXp").textContent = user.totalXp || 0;
   document.querySelector("#adminAchievements").textContent = user.achievements.length;
 
   const now = new Date();
   document.querySelector("#dateLabel").textContent = now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
   const hour = now.getHours();
   document.querySelector("#greeting").textContent = hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
+}
+
+function pluralDays(value) {
+  const lastTwo = value % 100;
+  if (lastTwo >= 11 && lastTwo <= 14) return "дней";
+  return value % 10 === 1 ? "день" : value % 10 >= 2 && value % 10 <= 4 ? "дня" : "дней";
 }
 
 function renderWeek(user) {
@@ -269,9 +330,9 @@ function loadSelectedDate() {
 function renderHabits(user) {
   const habits = habitsForDate(user, selectedKey);
   const list = document.querySelector("#todayHabitList");
-  list.innerHTML = habits.map((habit) => habitCard(habit)).join("") || `<div class="habit-item"><span></span><div class="habit-main"><span class="habit-name">Свободный день</span><span class="habit-meta">Нет задач по расписанию</span></div></div>`;
+  list.innerHTML = habits.map((habit) => habitCard(habit)).join("") || `<div class="habit-item"><span></span><div class="habit-main"><span class="habit-name">Свободный день</span><span class="habit-meta">Нет заданий по расписанию</span></div></div>`;
   document.querySelector("#todayCount").textContent = `${habits.filter((habit) => isDone(habit, selectedKey)).length} / ${habits.length} выполнено`;
-  document.querySelector("#allHabitList").innerHTML = user.habits.map((habit) => habitCard(habit)).join("") || `<div class="habit-item"><div class="habit-main"><span class="habit-name">Привычек пока нет</span></div></div>`;
+  document.querySelector("#allHabitList").innerHTML = user.habits.map((habit) => habitCard(habit)).join("") || `<div class="habit-item"><div class="habit-main"><span class="habit-name">Заданий пока нет</span></div></div>`;
 }
 
 function habitCard(habit) {
@@ -286,7 +347,7 @@ function habitCard(habit) {
     : `<span class="habit-xp">+${habit.xp} XP</span>`;
   return `<article class="habit-item ${done ? "done" : ""}" data-id="${habit.id}">
     ${left}
-    <div class="habit-main"><span class="habit-name">${escapeHtml(habit.name)}</span><span class="habit-meta">${schedule}</span></div>
+    <div class="habit-main"><span class="habit-name">${escapeHtml(habit.name)}</span><span class="task-category">${escapeHtml(habit.category || "Привычки")}</span><span class="habit-meta">${schedule}</span></div>
     ${middle}
     <div class="habit-actions"><button class="edit-habit" data-edit="${habit.id}" aria-label="Редактировать">✎</button><button class="delete-habit" data-delete="${habit.id}" aria-label="Удалить">×</button></div>
   </article>`;
@@ -294,13 +355,42 @@ function habitCard(habit) {
 
 function renderAchievements(user) {
   const grid = document.querySelector("#achievementGrid");
-  const cards = user.achievements.map((item) => `<article class="achievement-card">
-    <div class="achievement-actions"><button class="edit-habit" data-edit-achievement="${item.id}" aria-label="Редактировать">✎</button><button class="delete-habit" data-delete-achievement="${item.id}" aria-label="Удалить">×</button></div>
-    <div class="achievement-icon">${item.automatic ? "ϟ" : "♢"}</div>
-    <h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description || "")}</p>
-    <time>${formatDate(item.date)}</time>
-  </article>`).join("");
-  grid.innerHTML = cards || `<article class="achievement-card"><div class="achievement-icon">＋</div><h3>Первое достижение</h3><p>Добавьте важный шаг на своём пути.</p></article>`;
+  const firstTaskUnlocked = user.achievements.some((item) => item.id === "first-task");
+  const firstTaskCard = `<article class="achievement-card ${firstTaskUnlocked ? "" : "locked"}">
+    <div class="achievement-icon">✓</div>
+    <h3>Первое задание</h3>
+    <p>${firstTaskUnlocked ? "Первый шаг уже сделан." : "Отметьте задание как выполненное."}</p>
+    <time>${firstTaskUnlocked ? "Получено" : "Ожидает"}</time>
+  </article>`;
+  const streakGoals = [
+    { days: 3, tier: "bronze" },
+    { days: 7, tier: "silver" },
+    { days: 10, tier: "gold" },
+    { days: 25, tier: "ruby" },
+    { days: 50, tier: "epic" },
+    { days: 100, tier: "legendary" },
+    { days: 365, tier: "mythic" },
+  ];
+  const streakCards = streakGoals.map(({ days, tier }) => {
+    const earned = user.achievements.some((item) => item.id === `streak-${days}`);
+    return `<article class="achievement-card ${earned ? "" : "locked"}">
+      <div class="achievement-icon lightning-achievement tier-${tier}" aria-hidden="true">
+        <svg viewBox="0 0 32 40" focusable="false"><path d="M19.7 1 4 22h9.1L11.8 39 28 16.8h-9.2L19.7 1Z"/></svg>
+      </div>
+      <h3>${days} дней подряд</h3>
+      <p>${earned ? "Молния зажглась — отличный результат!" : "Выполняйте сегодняшние задания каждый день."}</p>
+      <time>${earned ? "Получено" : `Прогресс серии: ${user.streak}/${days}`}</time>
+    </article>`;
+  }).join("");
+  const cards = user.achievements
+    .filter((item) => !item.automatic)
+    .map((item) => `<article class="achievement-card">
+      <div class="achievement-actions"><button class="edit-habit" data-edit-achievement="${item.id}" aria-label="Редактировать">✎</button><button class="delete-habit" data-delete-achievement="${item.id}" aria-label="Удалить">×</button></div>
+      <div class="achievement-icon">♢</div>
+      <h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description || "")}</p>
+      <time>${formatDate(item.date)}</time>
+    </article>`).join("");
+  grid.innerHTML = firstTaskCard + cards + streakCards;
 }
 
 function formatDate(key) {
@@ -411,9 +501,10 @@ document.querySelector(".main").addEventListener("click", (event) => {
 const habitDialog = document.querySelector("#habitDialog");
 
 function openHabitDialog(habit = null) {
-  document.querySelector("#habitDialogTitle").textContent = habit ? "Редактировать привычку" : "Новая привычка";
+  document.querySelector("#habitDialogTitle").textContent = habit ? "Редактировать задание" : "Новое задание";
   document.querySelector("#habitId").value = habit?.id || "";
   document.querySelector("#habitName").value = habit?.name || "";
+  document.querySelector("#habitCategory").value = habit?.category || "Привычки";
   document.querySelector("#habitType").value = habit?.type || "check";
   document.querySelector("#habitGoal").value = habit?.goal || 1;
   document.querySelector("#habitXp").value = habit?.xp || 20;
@@ -442,6 +533,7 @@ document.querySelector("#habitForm").addEventListener("submit", (event) => {
   const habit = {
     id: id ? Number(id) : Date.now(),
     name,
+    category: document.querySelector("#habitCategory").value,
     type: document.querySelector("#habitType").value,
     goal: Number(document.querySelector("#habitGoal").value) || 1,
     xp: Math.min(100, Math.max(5, Number(document.querySelector("#habitXp").value) || 20)),
@@ -558,6 +650,7 @@ document.querySelector("#resetData").addEventListener("click", () => {
 });
 
 document.querySelector("#adminLogin").addEventListener("click", () => document.querySelector("#adminDialog").showModal());
+document.querySelector("#profileAdmin").addEventListener("click", () => document.querySelector("#adminDialog").showModal());
 document.querySelector("#adminForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const password = document.querySelector("#adminPassword").value;
@@ -570,14 +663,27 @@ document.querySelector("#adminForm").addEventListener("submit", (event) => {
   document.querySelector("#adminDialog").close();
   adminAuthorized = true;
   document.querySelector("#authScreen").classList.add("hidden");
+  renderAdmin();
   openPage("admin");
+});
+
+document.querySelector("#logoutButton").addEventListener("click", () => {
+  currentUserId = null;
+  adminAuthorized = false;
+  localStorage.removeItem(CURRENT_KEY);
+  document.querySelector("#authName").value = "";
+  document.querySelector("#authPin").value = "";
+  document.querySelector("#authError").textContent = "";
+  document.querySelectorAll(".page").forEach((page) => page.classList.remove("active"));
+  document.querySelector("#todayPage").classList.add("active");
+  document.querySelector("#authScreen").classList.remove("hidden");
 });
 
 function renderAdmin() {
   const list = document.querySelector("#adminUsers");
   list.innerHTML = users.map((user) => {
-    const habitsDone = user.habits.reduce((sum, habit) => sum + Object.values(habit.progress || {}).filter((value) => value > 0).length, 0);
-    return `<div class="admin-user"><span><b>${escapeHtml(user.name)}</b><br><small>Уровень ${user.level} · XP ${user.xp}</small></span><small>${habitsDone} выполнений</small><button class="danger-button" data-remove-user="${user.id}">Удалить</button></div>`;
+    const habitsDone = user.habits.reduce((sum, task) => sum + Object.values(task.progress || {}).filter((value) => task.type === "check" ? value >= 1 : value >= task.goal).length, 0);
+    return `<div class="admin-user"><span><b>${escapeHtml(user.name)}</b><br><small>Уровень ${user.level} · XP ${user.totalXp || 0}</small></span><small>${habitsDone} выполнений · серия ${user.streak || 0}</small><div class="profile-button-row"><button class="secondary-button" data-inspect-user="${user.id}">Открыть</button><button class="danger-button" data-remove-user="${user.id}">Удалить</button></div></div>`;
   }).join("") || `<p class="muted">Пользователей пока нет.</p>`;
 }
 
@@ -594,6 +700,24 @@ document.querySelector("#saveAdminPassword").addEventListener("click", () => {
 });
 
 document.querySelector("#adminUsers").addEventListener("click", (event) => {
+  const inspect = event.target.closest("[data-inspect-user]");
+  if (inspect) {
+    const user = users.find((item) => item.id === inspect.dataset.inspectUser);
+    if (!user) return;
+    document.querySelector("#adminUserTitle").textContent = user.name;
+    const doneCount = user.habits.reduce((sum, task) => sum + Object.values(task.progress || {}).filter((progress) => task.type === "check" ? progress >= 1 : progress >= task.goal).length, 0);
+    const tasks = user.habits.map((task) => {
+      const completed = Object.values(task.progress || {}).filter((progress) => task.type === "check" ? progress >= 1 : progress >= task.goal).length;
+      return `<div class="user-task-row"><span>${escapeHtml(task.name)}</span><span>${completed} раз · ${escapeHtml(task.category || "Привычки")}</span></div>`;
+    }).join("");
+    document.querySelector("#adminUserDetails").innerHTML = `<div class="stats-grid">
+      <div><strong>${user.level}</strong><span>уровень</span></div>
+      <div><strong>${user.totalXp || 0}</strong><span>всего XP</span></div>
+      <div><strong>${user.streak || 0}</strong><span>серия молний</span></div>
+    </div><p class="muted">${doneCount} выполнений · ${user.achievements.length} достижений</p><h3>Задания</h3>${tasks || `<p class="muted">Нет заданий.</p>`}`;
+    document.querySelector("#adminUserDialog").showModal();
+    return;
+  }
   const button = event.target.closest("[data-remove-user]");
   if (!button) return;
   if (!confirm("Удалить пользователя и его данные?")) return;
@@ -613,3 +737,7 @@ if (currentUser()) {
   document.querySelector("#authScreen").classList.remove("hidden");
 }
 renderAll();
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("Не удалось зарегистрировать приложение", error));
+}

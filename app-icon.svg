@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bolt" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#fff27a"/>
+      <stop offset=".48" stop-color="#ffd12e"/>
+      <stop offset="1" stop-color="#f0a900"/>
+    </linearGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="10" result="blur"/>
+      <feFlood flood-color="#ff2638" flood-opacity=".82"/>
+      <feComposite in2="blur" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#08090b"/>
+  <rect x="14" y="14" width="228" height="228" rx="52" fill="none" stroke="#38282c" stroke-width="4"/>
+  <path d="M143 34 65 139h49l-12 83 90-119h-52l19-69z" fill="#df2535" opacity=".8" filter="url(#glow)"/>
+  <path d="M143 34 65 139h49l-12 83 90-119h-52l19-69z" fill="url(#bolt)" stroke="#fff3a1" stroke-linejoin="round" stroke-width="5"/>
+  <path d="m138 64-43 62h40l-6 43 40-57h-40l9-48z" fill="#fff7bc" opacity=".72"/>
+</svg>
