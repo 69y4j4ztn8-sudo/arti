@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f3f5ef" />
+    <title>Arti — твой рост каждый день</title>
+    <meta name="description" content="Трекер привычек, дисциплины и достижений." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%232f6b50%22/><path d=%22M18 42V22h7l7 12 7-12h7v20h-7V32l-7 11-7-11v11z%22 fill=%22white%22/></svg>" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <aside class="sidebar">
+      <button class="brand" data-page="today" aria-label="Arti">
+        <span class="brand-mark">A</span>
+        <span>ARTI</span>
+      </button>
+
+      <nav class="nav" aria-label="Навигация">
+        <button class="nav-item active" data-page="today"><span>◉</span><b>Сегодня</b></button>
+        <button class="nav-item" data-page="habits"><span>✓</span><b>Привычки</b></button>
+        <button class="nav-item" data-page="achievements"><span>♢</span><b>Достижения</b></button>
+      </nav>
+
+      <button class="profile" data-page="admin">
+        <span class="avatar" id="avatarInitial">Я</span>
+        <span class="profile-copy"><b id="profileName">Мой профиль</b><small id="sidebarLevel">Уровень 1</small></span>
+        <span class="profile-arrow">›</span>
+      </button>
+    </aside>
+
+    <main class="main">
+      <section class="page active" id="todayPage">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow" id="dateLabel">Сегодня</p>
+            <h1 id="greeting">Добрый день</h1>
+          </div>
+          <div class="topbar-actions">
+            <div class="streak"><span>↗</span><b id="streakCount">0</b><small>серия</small></div>
+            <button class="round-button" id="quickAdd" aria-label="Добавить привычку">+</button>
+          </div>
+        </header>
+
+        <section class="week-strip" id="weekStrip" aria-label="Неделя"></section>
+
+        <div class="dashboard-grid">
+          <article class="level-card">
+            <div class="level-top">
+              <div>
+                <p>Текущий уровень</p>
+                <div class="level-number" id="levelNumber">1</div>
+              </div>
+              <div class="level-medal" id="levelMedal">I</div>
+            </div>
+            <div class="xp-label"><span id="xpText">0 / 100 XP</span><span id="xpPercent">0%</span></div>
+            <div class="progress"><span id="xpFill"></span></div>
+          </article>
+
+          <article class="quote-card">
+            <p>ФОКУС ДНЯ</p>
+            <blockquote id="dailyQuote">«Маленькие шаги каждый день создают большие перемены.»</blockquote>
+          </article>
+        </div>
+
+        <section class="section">
+          <div class="section-head">
+            <div><p class="eyebrow">ТРЕКЕР</p><h2>На сегодня</h2></div>
+            <span class="count" id="todayCount">0 / 0 выполнено</span>
+          </div>
+          <div class="habit-list" id="todayHabitList"></div>
+        </section>
+      </section>
+
+      <section class="page" id="habitsPage">
+        <header class="page-header">
+          <div><p class="eyebrow">ВАШИ ПРИВЫЧКИ</p><h1>Система роста</h1></div>
+          <button class="primary-button" id="addHabitPage">+ Новая привычка</button>
+        </header>
+        <div class="habit-list large" id="allHabitList"></div>
+      </section>
+
+      <section class="page" id="achievementsPage">
+        <header class="page-header">
+          <div><p class="eyebrow">ВАШ ПУТЬ</p><h1>Достижения</h1></div>
+          <button class="primary-button" id="addAchievement">+ Добавить достижение</button>
+        </header>
+        <div class="achievement-grid" id="achievementGrid"></div>
+      </section>
+
+      <section class="page" id="adminPage">
+        <header class="page-header">
+          <div><p class="eyebrow">УПРАВЛЕНИЕ</p><h1>Админ-панель</h1></div>
+        </header>
+        <div class="admin-grid">
+          <article class="admin-card">
+            <h2>Профиль</h2>
+            <label>Имя пользователя<input id="nameInput" maxlength="30" /></label>
+            <button class="secondary-button" id="saveProfile">Сохранить профиль</button>
+          </article>
+          <article class="admin-card">
+            <h2>Статистика</h2>
+            <div class="stats-grid">
+              <div><strong id="adminHabits">0</strong><span>привычек</span></div>
+              <div><strong id="adminXp">0</strong><span>общий XP</span></div>
+              <div><strong id="adminAchievements">0</strong><span>достижений</span></div>
+            </div>
+          </article>
+          <article class="admin-card">
+            <h2>Данные</h2>
+            <p class="muted">Данные сохраняются на этом устройстве в локальном хранилище браузера.</p>
+            <div class="button-row">
+              <button class="secondary-button" id="exportData">Экспорт JSON</button>
+              <button class="secondary-button" id="importData">Импорт JSON</button>
+              <button class="danger-button" id="resetData">Сбросить всё</button>
+            </div>
+            <input type="file" id="importFile" accept="application/json" hidden />
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="habitDialog">
+      <form id="habitForm">
+        <div class="dialog-head"><div><p class="eyebrow">ПРИВЫЧКА</p><h2 id="habitDialogTitle">Новая привычка</h2></div><button type="button" class="close-button" data-close>×</button></div>
+        <label>Название<input id="habitName" maxlength="50" placeholder="Например: читать 20 минут" required /></label>
+        <div class="form-row">
+          <label>Тип
+            <select id="habitType"><option value="check">Галочка</option><option value="count">Счёт повторений</option></select>
+          </label>
+          <label id="goalWrap">Цель за раз<input id="habitGoal" type="number" min="1" max="999" value="1" /></label>
+        </div>
+        <fieldset>
+          <legend>Дни недели</legend>
+          <div class="days" id="habitDays">
+            <label><input type="checkbox" value="1" checked /><span>Пн</span></label>
+            <label><input type="checkbox" value="2" checked /><span>Вт</span></label>
+            <label><input type="checkbox" value="3" checked /><span>Ср</span></label>
+            <label><input type="checkbox" value="4" checked /><span>Чт</span></label>
+            <label><input type="checkbox" value="5" checked /><span>Пт</span></label>
+            <label><input type="checkbox" value="6" checked /><span>Сб</span></label>
+            <label><input type="checkbox" value="0" checked /><span>Вс</span></label>
+          </div>
+        </fieldset>
+        <label>Награда XP<input id="habitXp" type="number" min="5" max="100" value="20" /></label>
+        <input type="hidden" id="habitId" />
+        <button class="primary-button wide" type="submit">Сохранить привычку</button>
+      </form>
+    </dialog>
+
+    <dialog id="achievementDialog">
+      <form id="achievementForm">
+        <div class="dialog-head"><div><p class="eyebrow">ДОСТИЖЕНИЕ</p><h2 id="achievementDialogTitle">Новое достижение</h2></div><button type="button" class="close-button" data-close>×</button></div>
+        <label>Название<input id="achievementTitle" maxlength="50" required /></label>
+        <label>Описание<textarea id="achievementDescription" maxlength="160" rows="3"></textarea></label>
+        <label>Дата<input id="achievementDate" type="date" required /></label>
+        <input type="hidden" id="achievementId" />
+        <button class="primary-button wide" type="submit">Сохранить достижение</button>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status"></div>
+    <script src="./app.js"></script>
+  </body>
+</html>
