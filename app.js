@@ -1,20 +1,18 @@
-const USERS_KEY = "arti-users-v1";
-const CURRENT_KEY = "arti-current-v1";
-const ADMIN_KEY = "arti-admin-v1";
+const SESSION_KEY = "arti-supabase-session-v1";
+const LEGACY_USERS_KEY = "arti-users-v1";
 const THEME_KEY = "arti-theme-v1";
 const DAY_NAMES = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"];
+const SUPABASE_URL = window.ARTI_SUPABASE_CONFIG?.url;
+const SUPABASE_KEY = window.ARTI_SUPABASE_CONFIG?.publishableKey;
 
-let users = loadJson(USERS_KEY, []);
-let currentUserId = localStorage.getItem(CURRENT_KEY);
+let users = [];
+let currentUserId = null;
+let session = loadJson(SESSION_KEY, null);
 let calendarDate = new Date();
 let authMode = "login";
 let selectedKey = todayKey();
-let adminAuthorized = false;
-
-const ADMIN_PASSWORD = "Xenzak_Arti11";
-if (!localStorage.getItem(ADMIN_KEY) || localStorage.getItem(ADMIN_KEY) === "1234") {
-  localStorage.setItem(ADMIN_KEY, ADMIN_PASSWORD);
-}
+let isAdmin = false;
+let profileSaveQueue = Promise.resolve();
 
 function todayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -29,15 +27,6 @@ function loadJson(key, fallback) {
   }
 }
 
-function pinHash(value) {
-  let hash = 2166136261;
-  for (const char of String(value)) {
-    hash ^= char.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16);
-}
-
 function escapeHtml(value) {
   const span = document.createElement("span");
   span.textContent = value;
@@ -48,16 +37,26 @@ function currentUser() {
   return users.find((user) => user.id === currentUserId);
 }
 
-function saveUsers() {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  renderAll();
+function saveSession(authSession) {
+  session = {
+    ...authSession,
+    expires_at: authSession.expires_at || Math.floor(Date.now() / 1000) + (authSession.expires_in || 3600),
+  };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
-function defaultUser(name, pin) {
+function clearSession() {
+  session = null;
+  currentUserId = null;
+  users = [];
+  isAdmin = false;
+  localStorage.removeItem(SESSION_KEY);
+}
+
+function defaultUser(name) {
   return {
-    id: `${Date.now()}-${pinHash(name)}`,
     name,
-    pin: pinHash(pin),
+    username: name,
     xp: 0,
     level: 1,
     streak: 0,
@@ -72,6 +71,165 @@ function defaultUser(name, pin) {
       { id: 5, name: "Записать одну мысль дня", category: "Для себя", type: "check", goal: 1, xp: 10, days: [1,2,3,4,5,6,0], progress: {} },
     ],
   };
+}
+
+function legacyUserByName(name) {
+  const legacyUsers = loadJson(LEGACY_USERS_KEY, []);
+  return legacyUsers.find((user) => user.name?.trim().toLocaleLowerCase("ru-RU") === name.trim().toLocaleLowerCase("ru-RU"));
+}
+
+async function usernameEmail(username) {
+  const normalized = username.trim().normalize("NFKC").toLocaleLowerCase("ru-RU");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+  const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `user-${hash}@arti.invalid`;
+}
+
+async function responseJson(response) {
+  if (response.status === 204) return null;
+  const raw = await response.text();
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error("Сервер вернул ответ в неизвестном формате.");
+  }
+}
+
+function apiError(payload, fallback) {
+  return payload?.msg || payload?.message || payload?.error_description || payload?.error || fallback;
+}
+
+async function authRequest(path, body, accessToken = SUPABASE_KEY) {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${accessToken}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const payload = await responseJson(response);
+  if (!response.ok) throw new Error(apiError(payload, `Ошибка входа (${response.status}).`));
+  return payload;
+}
+
+async function refreshSession() {
+  if (!session?.refresh_token) throw new Error("Сеанс завершён. Войдите снова.");
+  const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: session.refresh_token });
+  saveSession(refreshed);
+  return session;
+}
+
+async function supabaseRequest(path, options = {}, retry = true) {
+  if (!session?.access_token) throw new Error("Сначала войдите в аккаунт.");
+  if (session.expires_at * 1000 < Date.now() + 30_000) await refreshSession();
+
+  const headers = {
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${session.access_token}`,
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.prefer ? { Prefer: options.prefer } : {}),
+  };
+  let response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: options.method || "GET",
+    headers,
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+  });
+
+  if (response.status === 401 && retry && session.refresh_token) {
+    await refreshSession();
+    return supabaseRequest(path, options, false);
+  }
+  const payload = await responseJson(response);
+  if (!response.ok) throw new Error(apiError(payload, `Ошибка базы данных (${response.status}).`));
+  return payload;
+}
+
+function profileFromRow(row) {
+  return { ...(row.data || {}), id: row.id, username: row.username, name: row.display_name };
+}
+
+function profileData(user) {
+  const { id, username, name, pin, ...data } = user;
+  return data;
+}
+
+async function persistUser(user) {
+  await supabaseRequest(`profiles?id=eq.${encodeURIComponent(user.id)}`, {
+    method: "PATCH",
+    body: { display_name: user.name, data: profileData(user) },
+    prefer: "return=minimal",
+  });
+}
+
+async function saveUsers() {
+  const user = currentUser();
+  if (!user) return false;
+  migrateUser(user);
+  calculateStreak(user);
+  const snapshot = structuredClone(user);
+  profileSaveQueue = profileSaveQueue.catch(() => {}).then(() => persistUser(snapshot));
+  try {
+    await profileSaveQueue;
+    renderAll();
+    return true;
+  } catch (error) {
+    showToast(`Не удалось сохранить: ${error.message}`);
+    return false;
+  }
+}
+
+async function loadAccount() {
+  if (!session?.user?.id) throw new Error("Не удалось определить аккаунт. Войдите снова.");
+  currentUserId = session.user.id;
+  const encodedId = encodeURIComponent(currentUserId);
+  const rows = await supabaseRequest(`profiles?id=eq.${encodedId}&select=id,username,display_name,data`);
+  let row = rows?.[0];
+
+  if (!row) {
+    const name = session.user.user_metadata?.display_name || session.user.user_metadata?.username || "Пользователь";
+    const username = session.user.user_metadata?.username || name;
+    const inserted = await supabaseRequest("profiles", {
+      method: "POST",
+      body: { id: currentUserId, username, display_name: name, data: {} },
+      prefer: "return=representation",
+    });
+    row = inserted?.[0];
+  }
+  if (!row) throw new Error("Профиль не найден. Проверьте таблицы и триггер из supabase/schema.sql.");
+
+  let user = profileFromRow(row);
+  if (!Array.isArray(user.habits) || !Array.isArray(user.achievements)) {
+    const legacy = legacyUserByName(user.name);
+    if (legacy) {
+      user = { ...legacy, id: currentUserId, username: row.username, name: row.display_name };
+      delete user.pin;
+    } else {
+      user = { ...defaultUser(row.display_name), id: currentUserId, username: row.username };
+    }
+  }
+  migrateUser(user);
+  calculateStreak(user);
+  users = [user];
+  isAdmin = await supabaseRequest("rpc/is_admin", { method: "POST", body: {} });
+
+  if (isAdmin) {
+    const profiles = await supabaseRequest("profiles?select=id,username,display_name,data&order=created_at.asc");
+    users = profiles.map((profile) => {
+      let loaded = profileFromRow(profile);
+      if (!Array.isArray(loaded.habits) || !Array.isArray(loaded.achievements)) {
+        loaded = { ...defaultUser(loaded.name), ...loaded };
+      }
+      migrateUser(loaded);
+      calculateStreak(loaded);
+      return loaded;
+    });
+  }
+  await persistUser(user);
+  document.querySelector("#authScreen").classList.add("hidden");
+  renderAll();
 }
 
 function setTheme(theme) {
@@ -95,36 +253,49 @@ document.querySelectorAll("[data-auth-tab]").forEach((button) => {
   });
 });
 
-document.querySelector("#authForm").addEventListener("submit", (event) => {
+document.querySelector("#authForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = document.querySelector("#authName").value.trim();
   const pin = document.querySelector("#authPin").value.trim();
   const error = document.querySelector("#authError");
-  if (name.length < 2 || pin.length < 4) {
-    error.textContent = "Введите имя и PIN-код минимум 4 символа.";
+  const submitButton = document.querySelector("#authSubmit");
+  if (name.length < 2 || pin.length < 8) {
+    error.textContent = "Введите имя и PIN-код не короче 8 символов.";
     return;
   }
-  if (authMode === "register") {
-    if (users.some((user) => user.name.toLowerCase() === name.toLowerCase())) {
-      error.textContent = "Такое имя уже зарегистрировано.";
-      return;
+  error.textContent = "";
+  submitButton.disabled = true;
+  submitButton.textContent = authMode === "login" ? "Входим..." : "Создаём аккаунт...";
+
+  try {
+    const email = await usernameEmail(name);
+    if (authMode === "register") {
+      const payload = await authRequest("signup", {
+        email,
+        password: pin,
+        data: { username: name, display_name: name },
+      });
+      const authSession = payload.session || payload;
+      if (!authSession.access_token) {
+        throw new Error("Аккаунт создан, но Supabase ждёт подтверждение email. Выключи Confirm email в настройках Auth и войди снова.");
+      }
+      saveSession(authSession);
+    } else {
+      const payload = await authRequest("token?grant_type=password", { email, password: pin });
+      saveSession(payload);
     }
-    const user = defaultUser(name, pin);
-    users.push(user);
-    currentUserId = user.id;
-    localStorage.setItem(CURRENT_KEY, currentUserId);
-    localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  } else {
-    const user = users.find((item) => item.name.toLowerCase() === name.toLowerCase() && item.pin === pinHash(pin));
-    if (!user) {
-      error.textContent = "Неверное имя или PIN-код.";
-      return;
-    }
-    currentUserId = user.id;
-    localStorage.setItem(CURRENT_KEY, currentUserId);
+    await loadAccount();
+  } catch (requestError) {
+    const message = requestError instanceof TypeError
+      ? "Не удалось связаться с Supabase. Проверь URL, ключ и настройки проекта."
+      : requestError.message;
+    if (/invalid login credentials/i.test(message)) error.textContent = "Неверное имя или PIN-код.";
+    else if (/profiles_username_ci_unique|duplicate key/i.test(message)) error.textContent = "Это имя уже занято. Выбери другое.";
+    else error.textContent = message;
+  } finally {
+    submitButton.disabled = false;
+    submitButton.textContent = authMode === "login" ? "Войти" : "Создать профиль";
   }
-  document.querySelector("#authScreen").classList.add("hidden");
-  renderAll();
 });
 
 function showToast(message) {
@@ -254,12 +425,8 @@ function renderAll() {
   renderWeek(user);
   renderAchievements(user);
   renderCalendar(user);
-  renderAdmin(user);
-  saveOnlyUsers();
-}
-
-function saveOnlyUsers() {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  document.querySelector("#profileAdmin").hidden = !isAdmin;
+  if (isAdmin) renderAdmin();
 }
 
 function renderProfile(user) {
@@ -285,10 +452,14 @@ function renderProfile(user) {
   document.querySelector("#xpPercent").textContent = `${percent}%`;
   document.querySelector("#xpFill").style.width = `${percent}%`;
   document.querySelector("#levelMedal").textContent = ["I","II","III","IV","V"][Math.min(user.level - 1, 4)] || "★";
-  document.querySelector("#nameInput").value = user.name;
-  document.querySelector("#adminHabits").textContent = user.habits.length;
-  document.querySelector("#adminXp").textContent = user.totalXp || 0;
-  document.querySelector("#adminAchievements").textContent = user.achievements.length;
+  const nameInput = document.querySelector("#nameInput");
+  if (nameInput) nameInput.value = user.name;
+  const adminHabits = document.querySelector("#adminHabits");
+  if (adminHabits) adminHabits.textContent = user.habits.length;
+  const adminXp = document.querySelector("#adminXp");
+  if (adminXp) adminXp.textContent = user.totalXp || 0;
+  const adminAchievements = document.querySelector("#adminAchievements");
+  if (adminAchievements) adminAchievements.textContent = user.achievements.length;
 
   const now = new Date();
   document.querySelector("#dateLabel").textContent = now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
@@ -450,8 +621,8 @@ function renderCalendar(user) {
 }
 
 function openPage(page) {
-  if (page === "admin" && !adminAuthorized) {
-    document.querySelector("#adminDialog").showModal();
+  if (page === "admin" && !isAdmin) {
+    showToast("У этого аккаунта нет прав администратора.");
     return;
   }
   document.querySelectorAll(".page").forEach((item) => item.classList.remove("active"));
@@ -459,6 +630,7 @@ function openPage(page) {
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === page));
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (page === "calendar") renderCalendar(currentUser());
+  if (page === "admin" && isAdmin) renderAdmin();
 }
 
 document.querySelectorAll("[data-page]").forEach((button) => button.addEventListener("click", () => openPage(button.dataset.page)));
@@ -470,7 +642,7 @@ document.querySelector("#weekStrip").addEventListener("click", (event) => {
   renderAll();
 });
 
-document.querySelector(".main").addEventListener("click", (event) => {
+document.querySelector(".main").addEventListener("click", async (event) => {
   const user = currentUser();
   if (!user) return;
   const check = event.target.closest("[data-check]");
@@ -493,9 +665,8 @@ document.querySelector(".main").addEventListener("click", (event) => {
   } else if (edit) openHabitDialog(user.habits.find((item) => item.id === Number(edit.dataset.edit)));
   else if (remove) {
     user.habits = user.habits.filter((item) => item.id !== Number(remove.dataset.delete));
-    showToast("Привычка удалена");
   } else return;
-  saveUsers();
+  if (await saveUsers() && remove) showToast("Задание удалено");
 });
 
 const habitDialog = document.querySelector("#habitDialog");
@@ -520,7 +691,7 @@ document.querySelector("#habitType").addEventListener("change", (event) => {
 });
 ["#quickAdd","#addHabitPage"].forEach((selector) => document.querySelector(selector).addEventListener("click", () => openHabitDialog()));
 
-document.querySelector("#habitForm").addEventListener("submit", (event) => {
+document.querySelector("#habitForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const user = currentUser();
   const id = document.querySelector("#habitId").value;
@@ -543,8 +714,7 @@ document.querySelector("#habitForm").addEventListener("submit", (event) => {
   if (id) user.habits = user.habits.map((item) => item.id === Number(id) ? habit : item);
   else user.habits.push(habit);
   habitDialog.close();
-  saveUsers();
-  showToast(id ? "Привычка обновлена" : "Привычка добавлена");
+  if (await saveUsers()) showToast(id ? "Задание обновлено" : "Задание добавлено");
 });
 
 document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
@@ -559,17 +729,17 @@ function openAchievementDialog(item = null) {
   achievementDialog.showModal();
 }
 document.querySelector("#addAchievement").addEventListener("click", () => openAchievementDialog());
-document.querySelector("#achievementGrid").addEventListener("click", (event) => {
+document.querySelector("#achievementGrid").addEventListener("click", async (event) => {
   const user = currentUser();
   const edit = event.target.closest("[data-edit-achievement]");
   const remove = event.target.closest("[data-delete-achievement]");
   if (edit) openAchievementDialog(user.achievements.find((item) => item.id === edit.dataset.editAchievement));
   if (remove) {
     user.achievements = user.achievements.filter((item) => item.id !== remove.dataset.deleteAchievement);
-    saveUsers();
+    await saveUsers();
   }
 });
-document.querySelector("#achievementForm").addEventListener("submit", (event) => {
+document.querySelector("#achievementForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const user = currentUser();
   const id = document.querySelector("#achievementId").value;
@@ -584,8 +754,7 @@ document.querySelector("#achievementForm").addEventListener("submit", (event) =>
   if (id) user.achievements = user.achievements.map((achievement) => achievement.id === id ? item : achievement);
   else user.achievements.push(item);
   achievementDialog.close();
-  saveUsers();
-  showToast(id ? "Достижение обновлено" : "Достижение добавлено");
+  if (await saveUsers()) showToast(id ? "Достижение обновлено" : "Достижение добавлено");
 });
 
 document.querySelector("#calendarPrev").addEventListener("click", () => {
@@ -604,11 +773,11 @@ document.querySelector("#calendarGrid").addEventListener("click", (event) => {
   openPage("today");
 });
 
-document.querySelector("#saveProfile").addEventListener("click", () => {
+document.querySelector("#saveProfile").addEventListener("click", async () => {
   const user = currentUser();
   user.name = document.querySelector("#nameInput").value.trim() || user.name;
-  saveUsers();
-  showToast("Профиль сохранён");
+  user.username = user.username || user.name;
+  if (await saveUsers()) showToast("Профиль сохранён");
 });
 
 document.querySelector("#exportData").addEventListener("click", () => {
@@ -631,46 +800,46 @@ document.querySelector("#importFile").addEventListener("change", async (event) =
     if (!Array.isArray(imported.habits) || !Array.isArray(imported.achievements)) throw new Error();
     const index = users.findIndex((item) => item.id === currentUserId);
     users[index] = { ...currentUser(), ...imported, id: currentUserId };
-    saveUsers();
-    showToast("Данные импортированы");
-  } catch {
-    showToast("Не удалось прочитать файл");
+    delete users[index].pin;
+    if (await saveUsers()) showToast("Данные импортированы");
+  } catch (error) {
+    showToast(`Не удалось импортировать: ${error.message}`);
+  } finally {
+    event.target.value = "";
   }
 });
-document.querySelector("#resetData").addEventListener("click", () => {
+document.querySelector("#resetData").addEventListener("click", async () => {
   if (!confirm("Удалить данные текущего профиля?")) return;
   const user = currentUser();
-  const reset = defaultUser(user.name, "");
+  const reset = defaultUser(user.name);
+  reset.username = user.username;
   reset.id = user.id;
-  reset.pin = user.pin;
   Object.assign(user, reset);
   user.id = currentUserId;
-  saveUsers();
-  showToast("Данные сброшены");
+  if (await saveUsers()) showToast("Данные сброшены");
 });
 
-document.querySelector("#adminLogin").addEventListener("click", () => document.querySelector("#adminDialog").showModal());
-document.querySelector("#profileAdmin").addEventListener("click", () => document.querySelector("#adminDialog").showModal());
-document.querySelector("#adminForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const password = document.querySelector("#adminPassword").value;
-  const saved = localStorage.getItem(ADMIN_KEY) || ADMIN_PASSWORD;
-  const passwordMatches = password === ADMIN_PASSWORD || pinHash(password) === pinHash(saved);
-  if (!passwordMatches) {
-    document.querySelector("#adminHelp").textContent = "Неверный пароль.";
-    return;
+document.querySelector("#profileAdmin").addEventListener("click", () => {
+  if (isAdmin) openPage("admin");
+});
+
+document.querySelector("#logoutButton").addEventListener("click", async () => {
+  try {
+    if (session?.access_token) {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      if (!response.ok) console.warn("Supabase завершит сеанс по истечении срока токена.");
+    }
+  } catch (error) {
+    console.warn("Не удалось завершить сеанс на сервере", error);
+  } finally {
+    clearSession();
   }
-  document.querySelector("#adminDialog").close();
-  adminAuthorized = true;
-  document.querySelector("#authScreen").classList.add("hidden");
-  renderAdmin();
-  openPage("admin");
-});
-
-document.querySelector("#logoutButton").addEventListener("click", () => {
-  currentUserId = null;
-  adminAuthorized = false;
-  localStorage.removeItem(CURRENT_KEY);
   document.querySelector("#authName").value = "";
   document.querySelector("#authPin").value = "";
   document.querySelector("#authError").textContent = "";
@@ -680,6 +849,7 @@ document.querySelector("#logoutButton").addEventListener("click", () => {
 });
 
 function renderAdmin() {
+  if (!isAdmin) return;
   const list = document.querySelector("#adminUsers");
   list.innerHTML = users.map((user) => {
     const habitsDone = user.habits.reduce((sum, task) => sum + Object.values(task.progress || {}).filter((value) => task.type === "check" ? value >= 1 : value >= task.goal).length, 0);
@@ -687,19 +857,8 @@ function renderAdmin() {
   }).join("") || `<p class="muted">Пользователей пока нет.</p>`;
 }
 
-document.querySelector("#saveAdminPassword").addEventListener("click", () => {
-  const password = document.querySelector("#adminPasswordInput").value.trim();
-  if (password.length < 4) {
-    showToast("Пароль минимум 4 символа");
-    return;
-  }
-  localStorage.setItem(ADMIN_KEY, password);
-  document.querySelector("#adminPasswordInput").value = "";
-  document.querySelector("#adminHelp").textContent = "Пароль администратора изменён.";
-  showToast("Пароль администратора сохранён");
-});
-
-document.querySelector("#adminUsers").addEventListener("click", (event) => {
+document.querySelector("#adminUsers").addEventListener("click", async (event) => {
+  if (!isAdmin) return;
   const inspect = event.target.closest("[data-inspect-user]");
   if (inspect) {
     const user = users.find((item) => item.id === inspect.dataset.inspectUser);
@@ -721,22 +880,40 @@ document.querySelector("#adminUsers").addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-user]");
   if (!button) return;
   if (!confirm("Удалить пользователя и его данные?")) return;
-  users = users.filter((user) => user.id !== button.dataset.removeUser);
-  if (button.dataset.removeUser === currentUserId) {
-    currentUserId = users[0]?.id || null;
-    if (currentUserId) localStorage.setItem(CURRENT_KEY, currentUserId);
-    else localStorage.removeItem(CURRENT_KEY);
+  try {
+    await supabaseRequest("rpc/admin_delete_user", {
+      method: "POST",
+      body: { target_user: button.dataset.removeUser },
+    });
+    users = users.filter((user) => user.id !== button.dataset.removeUser);
+    renderAdmin();
+    showToast("Аккаунт удалён");
+  } catch (error) {
+    showToast(`Не удалось удалить аккаунт: ${error.message}`);
   }
-  saveUsers();
-  if (!currentUser()) document.querySelector("#authScreen").classList.remove("hidden");
 });
 
-if (currentUser()) {
-  document.querySelector("#authScreen").classList.add("hidden");
-} else {
-  document.querySelector("#authScreen").classList.remove("hidden");
+async function initialize() {
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    document.querySelector("#authError").textContent = "Не настроено подключение Supabase.";
+    return;
+  }
+  if (!session?.access_token) {
+    document.querySelector("#authScreen").classList.remove("hidden");
+    return;
+  }
+
+  try {
+    await loadAccount();
+  } catch (error) {
+    console.error("Не удалось восстановить сеанс Supabase", error);
+    clearSession();
+    document.querySelector("#authScreen").classList.remove("hidden");
+    document.querySelector("#authError").textContent = `Не удалось загрузить аккаунт: ${error.message}`;
+  }
 }
-renderAll();
+
+initialize();
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("Не удалось зарегистрировать приложение", error));

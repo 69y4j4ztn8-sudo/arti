@@ -21,11 +21,11 @@
           </div>
           <form id="authForm">
             <label>Имя<input id="authName" maxlength="30" autocomplete="username" required /></label>
-            <label id="pinLabel">PIN-код<input id="authPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required /></label>
+            <label id="pinLabel">PIN-код (не менее 8 символов)<input id="authPin" type="password" minlength="8" maxlength="72" autocomplete="current-password" required /></label>
             <p class="auth-error" id="authError"></p>
             <button class="primary-button wide" type="submit" id="authSubmit">Войти</button>
           </form>
-          <button class="admin-link" id="adminLogin">Вход администратора</button>
+          <p class="auth-note">Имя — логин. Используй длинный PIN-код, который нигде больше не применяешь.</p>
         </div>
       </div>
 
@@ -119,8 +119,8 @@
             <article><span>Достижения</span><strong id="profileAchievementCount">0</strong></article>
           </div>
           <article class="admin-card profile-admin">
-            <div><h2>Администрирование</h2><p class="muted">Только владелец пароля администратора может открыть управление профилями.</p></div>
-            <button class="secondary-button" id="profileAdmin">Вход администратора</button>
+            <div><h2>Администрирование</h2><p class="muted">Доступ появится только для аккаунта, которому владелец назначил роль администратора в базе данных.</p></div>
+            <button class="secondary-button" id="profileAdmin">Открыть админ-панель</button>
           </article>
         </div>
       </section>
@@ -181,7 +181,7 @@
           </article>
           <article class="admin-card">
             <h2>Данные</h2>
-            <p class="muted">Данные сохраняются на этом устройстве в локальном хранилище браузера.</p>
+            <p class="muted">Профиль и прогресс синхронизируются с Supabase и доступны после входа с другого устройства.</p>
             <div class="button-row">
               <button class="secondary-button" id="exportData">Экспорт JSON</button>
               <button class="secondary-button" id="importData">Импорт JSON</button>
@@ -189,14 +189,8 @@
             </div>
             <input type="file" id="importFile" accept="application/json" hidden />
           </article>
-          <article class="admin-card">
-            <h2>Безопасность</h2>
-            <label>Новый пароль администратора<input id="adminPasswordInput" type="password" maxlength="30" /></label>
-            <button class="secondary-button" id="saveAdminPassword">Сменить пароль</button>
-          </article>
           <article class="admin-card admin-users-card">
-            <h2>Профили на этом устройстве</h2>
-            <p class="muted">На GitHub Pages профили хранятся локально в браузере и не синхронизируются между устройствами.</p>
+            <h2>Аккаунты</h2>
             <div id="adminUsers"></div>
           </article>
         </div>
@@ -250,15 +244,6 @@
       </form>
     </dialog>
 
-    <dialog id="adminDialog">
-      <form id="adminForm">
-        <div class="dialog-head"><div><p class="eyebrow">ЗАЩИЩЁННАЯ ЗОНА</p><h2>Вход администратора</h2></div><button type="button" class="close-button" data-close>×</button></div>
-        <label>Пароль администратора<input id="adminPassword" type="password" maxlength="30" autocomplete="current-password" required /></label>
-        <p class="muted" id="adminHelp">Используйте пароль администратора.</p>
-        <button class="primary-button wide" type="submit">Войти</button>
-      </form>
-    </dialog>
-
     <dialog id="adminUserDialog">
       <div class="user-detail-dialog">
         <div class="dialog-head"><div><p class="eyebrow">ПРОФИЛЬ</p><h2 id="adminUserTitle">Пользователь</h2></div><button type="button" class="close-button" data-close>×</button></div>
@@ -267,6 +252,7 @@
     </dialog>
 
     <div class="toast" id="toast" role="status"></div>
+    <script src="./supabase-config.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
